@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NTH Map - GitOps Status View</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #333;
+        }
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 5px;
+        }
+        .control-group {
+            display: inline-block;
+            margin-right: 20px;
+            margin-bottom: 10px;
+        }
+        label {
+            display: inline-block;
+            width: 80px;
+            font-weight: bold;
+        }
+        input, button {
+            padding: 5px 10px;
+            margin-left: 5px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .query-button {
+            background-color: #28a745;
+        }
+        .query-button:hover {
+            background-color: #1e7e34;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        .green-row {
+            background-color: #d4edda !important;
+            color: #155724;
+            font-weight: bold;
+        }
+        .failed-row {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .pending-row {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        .status-running {
+            color: #28a745;
+            font-weight: bold;
+        }
+        .status-failed {
+            color: #dc3545;
+            font-weight: bold;
+        }
+        .status-pending {
+            color: #ffc107;
+            font-weight: bold;
+        }
+        .info-box {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e9ecef;
+            border-left: 4px solid #007bff;
+        }
+        .query-result {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #d1ecf1;
+            border-left: 4px solid #17a2b8;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>NTH Map - GitOps Deployment Status</h1>
+            <p>Query interface showing rows that appear in green on the NTH map</p>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="nthInput">N Value:</label>
+                <input type="number" id="nthInput" value="1" min="1" max="10">
+                <button onclick="loadData()">Load NTH Map</button>
+            </div>
+            <div class="control-group">
+                <button onclick="showGreenOnly()">Show Green Only</button>
+                <button onclick="showAll()">Show All</button>
+            </div>
+            <div class="control-group">
+                <button class="query-button" onclick="queryGreenRows()">🔍 Query Green Rows</button>
+            </div>
+        </div>
+
+        <div id="info" class="info-box">
+            <strong>Instructions:</strong> 
+            <ul>
+                <li><strong>N Value:</strong> Shows every Nth item from the dataset (e.g., N=2 shows every 2nd item)</li>
+                <li><strong>Green Rows:</strong> Deployments that are both healthy and running</li>
+                <li><strong>Query Green Rows:</strong> Shows only the rows that appear in green on the current NTH map</li>
+            </ul>
+        </div>
+
+        <div id="queryResult"></div>
+
+        <table id="dataTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Namespace</th>
+                    <th>Status</th>
+                    <th>Healthy</th>
+                    <th>Created</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        let currentNth = 1;
+        let currentGreenOnly = false;
+
+        function loadData() {
+            currentNth = document.getElementById('nthInput').value;
+            currentGreenOnly = false;
+            fetchData(currentNth, false);
+        }
+
+        function showGreenOnly() {
+            currentGreenOnly = true;
+            fetchData(currentNth, true);
+        }
+
+        function showAll() {
+            currentGreenOnly = false;
+            fetchData(currentNth, false);
+        }
+
+        function fetchData(nth, greenOnly) {
+            const url = `/api/data?nth=${nth}&green_only=${greenOnly}`;
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    displayData(data);
+                    updateInfo(nth, greenOnly, data.length);
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                });
+        }
+
+        function queryGreenRows() {
+            const nth = document.getElementById('nthInput').value;
+            const url = `/api/query/green?nth=${nth}`;
+            
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    displayQueryResult(data);
+                    // Also update the table to show the green rows
+                    displayData(data.green_rows);
+                    updateInfo(nth, true, data.green_rows.length);
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                });
+        }
+
+        function displayData(data) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            data.forEach(item => {
+                const row = document.createElement('tr');
+                
+                // Apply row styling based on status
+                if (item.is_green || (item.healthy && item.status === 'running')) {
+                    row.className = 'green-row';
+                } else if (item.status === 'failed') {
+                    row.className = 'failed-row';
+                } else if (item.status === 'pending') {
+                    row.className = 'pending-row';
+                }
+
+                row.innerHTML = `
+                    <td>${item.id}</td>
+                    <td>${item.name}</td>
+                    <td>${item.namespace}</td>
+                    <td class="status-${item.status}">${item.status.toUpperCase()}</td>
+                    <td>${item.healthy ? '✅' : '❌'}</td>
+                    <td>${new Date(item.created).toLocaleString()}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function displayQueryResult(data) {
+            const resultDiv = document.getElementById('queryResult');
+            resultDiv.innerHTML = `
+                <div class="query-result">
+                    <h3>🔍 Query Result: "${data.query_description}"</h3>
+                    <p><strong>Total Items:</strong> ${data.total_items}</p>
+                    <p><strong>Items in NTH Map:</strong> ${data.nth_items}</p>
+                    <p><strong>Green Rows Found:</strong> ${data.green_rows_count}</p>
+                    <p><em>The table below shows the ${data.green_rows_count} rows that appear in green on the NTH map.</em></p>
+                </div>
+            `;
+        }
+
+        function updateInfo(nth, greenOnly, count) {
+            const info = document.getElementById('info');
+            const filterText = greenOnly ? ' (showing green rows only)' : '';
+            info.innerHTML = `
+                <strong>Current View:</strong> Every ${nth}${nth === '1' ? 'st' : nth === '2' ? 'nd' : nth === '3' ? 'rd' : 'th'} item${filterText} - ${count} rows displayed
+                <br><strong>Green Rows:</strong> Deployments that are both healthy and running (highlighted in green)
+            `;
+        }
+
+        // Load initial data
+        window.onload = function() {
+            loadData();
+        };
+    </script>
+</body>
+</html>
